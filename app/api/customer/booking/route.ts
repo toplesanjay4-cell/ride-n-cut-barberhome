@@ -6,6 +6,7 @@ import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
+import { parseCustomerBookingDetail, parseCustomerBookingHistory } from "@/lib/customer-booking-history.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,19 +87,32 @@ export async function POST(request: Request) {
   if (action === "lookup") {
     const { data, error } = await admin.rpc("customer_booking_history", { p_phone: phone, p_code: code });
     if (error) return reply({ error: "Riwayat belum bisa dimuat. Periksa data atau coba lagi." }, 400);
-    const bookings = (data || []) as Array<{ id: string }>;
+    const bookings = parseCustomerBookingHistory(data);
+    if (!bookings) return reply({ error: "Riwayat belum bisa dimuat. Coba lagi atau hubungi admin." }, 503);
+
     const details = await Promise.all(bookings.map(async (booking) => {
       const [quoteResult, paymentResult, cancellationResult] = await Promise.all([
         admin.rpc("customer_booking_quote", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
         admin.rpc("customer_booking_payment", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
         admin.rpc("customer_booking_cancellation_status", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
       ]);
+      const quote = parseCustomerBookingDetail(quoteResult.data);
+      const payment = parseCustomerBookingDetail(paymentResult.data);
+      const cancellation = parseCustomerBookingDetail(cancellationResult.data);
+      const cancellationStatus = cancellation.row?.cancellation_status;
+      const cancellationStatusValid = cancellationStatus === undefined
+        || cancellationStatus === null
+        || typeof cancellationStatus === "string";
+
       return {
         bookingId: booking.id,
-        quote: quoteResult.error ? null : quoteResult.data?.[0] || null,
-        payment: paymentResult.error ? null : paymentResult.data?.[0] || null,
-        cancellationStatus: cancellationResult.error ? "none" : cancellationResult.data?.[0]?.cancellation_status || "none",
-        failed: Boolean(quoteResult.error || paymentResult.error || cancellationResult.error),
+        quote: quote.row,
+        payment: payment.row,
+        cancellationStatus: typeof cancellationStatus === "string" ? cancellationStatus : "none",
+        failed: Boolean(
+          quoteResult.error || paymentResult.error || cancellationResult.error
+          || !quote.valid || !payment.valid || !cancellation.valid || !cancellationStatusValid
+        ),
       };
     }));
     return reply({ bookings, details });
