@@ -6,7 +6,7 @@ import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
-import { parseCustomerBookingDetail, parseCustomerBookingHistory } from "@/lib/customer-booking-history.mjs";
+import { parseCustomerBookingDetail, parseCustomerBookingHistory, parseCustomerBookingPayment, parseCustomerBookingQuote } from "@/lib/customer-booking-history.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -96,8 +96,8 @@ export async function POST(request: Request) {
         admin.rpc("customer_booking_payment", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
         admin.rpc("customer_booking_cancellation_status", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
       ]);
-      const quote = parseCustomerBookingDetail(quoteResult.data);
-      const payment = parseCustomerBookingDetail(paymentResult.data);
+      const quote = parseCustomerBookingQuote(quoteResult.data);
+      const payment = parseCustomerBookingPayment(paymentResult.data);
       const cancellation = parseCustomerBookingDetail(cancellationResult.data);
       const cancellationStatus = cancellation.row?.cancellation_status;
       const cancellationStatusValid = cancellationStatus === undefined
