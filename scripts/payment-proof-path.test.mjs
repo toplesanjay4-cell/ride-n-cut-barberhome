@@ -22,9 +22,9 @@ test("builds the four-segment object path required by the Storage policy and att
 
   const [pathBookingId, pathCode, pathPhone, filename] = path.split("/");
   assert.equal(pathBookingId, bookingId);
-  assert.match(pathCode, /^\\d{5}$/);
-  assert.match(pathPhone, /^\\d{8,16}$/);
-  assert.match(filename, /^\\d{10,16}-[A-Za-z0-9._-]{1,200}$/);
+  assert.match(pathCode, /^\d{5}$/);
+  assert.match(pathPhone, /^\d{8,16}$/);
+  assert.match(filename, /^\d{10,16}-[A-Za-z0-9._-]{1,200}$/);
 });
 
 test("supports every file extension accepted by the payment proof API", () => {
