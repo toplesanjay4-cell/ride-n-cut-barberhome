@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { createHmac, randomUUID } from "node:crypto";
 import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/request-json.mjs";
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
+import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
@@ -147,7 +148,15 @@ export async function POST(request: Request) {
     return reply({ error: "Isi file tidak sesuai dengan format bukti pembayaran yang dipilih." }, 400);
   }
   const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "pdf";
-  const path = bookingId + "/" + randomUUID() + "." + extension;
+  const path = buildPaymentProofObjectPath({
+    bookingId,
+    code,
+    phone,
+    timestamp: Date.now(),
+    fileId: randomUUID(),
+    extension,
+  });
+  if (!path) return reply({ error: "Upload bukti pembayaran belum bisa diproses. Coba lagi." }, 503);
   const { error: uploadError } = await admin.storage.from("rnc-payment-proofs").upload(path, proofBytes, { upsert: false, contentType: file.type });
   if (uploadError) return reply({ error: "Upload bukti pembayaran gagal. Coba lagi atau hubungi admin." }, 400);
   const { data, error } = await admin.rpc("customer_attach_payment_proof", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_proof_path: path });
