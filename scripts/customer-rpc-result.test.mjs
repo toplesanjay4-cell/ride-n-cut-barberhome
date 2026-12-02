@@ -7,9 +7,7 @@ test("classifies a successful true RPC result", () => {
 });
 
 test("classifies a valid false result as a business-rule rejection", () => {
-  for (const data of [false, null, undefined, 0, "true"]) {
-    assert.equal(getCustomerBooleanRpcOutcome({ data, error: null }), "rejected");
-  }
+  assert.equal(getCustomerBooleanRpcOutcome({ data: false, error: null }), "rejected");
 });
 
 test("classifies returned RPC errors as service unavailable", () => {
@@ -20,7 +18,19 @@ test("classifies returned RPC errors as service unavailable", () => {
 });
 
 test("classifies missing or malformed RPC results as service unavailable", () => {
-  for (const result of [null, undefined, "true", 1]) {
+  const malformed = [
+    null,
+    undefined,
+    "true",
+    1,
+    [],
+    {},
+    { error: null },
+    { data: null, error: null },
+    { data: "true", error: null },
+  ];
+
+  for (const result of malformed) {
     assert.equal(getCustomerBooleanRpcOutcome(result), "unavailable");
   }
 });
