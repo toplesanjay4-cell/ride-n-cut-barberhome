@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { createHmac, randomUUID } from "node:crypto";
 import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/request-json.mjs";
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
+import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
@@ -87,7 +88,7 @@ export async function POST(request: Request) {
 
   if (action === "lookup") {
     const { data, error } = await admin.rpc("customer_booking_history", { p_phone: phone, p_code: code });
-    if (error) return reply({ error: "Riwayat belum bisa dimuat. Periksa data atau coba lagi." }, 400);
+    if (error) return reply({ error: "Riwayat belum bisa dimuat. Coba lagi beberapa saat." }, 503);
     const bookings = parseCustomerBookingHistory(data);
     if (!bookings) return reply({ error: "Riwayat belum bisa dimuat. Coba lagi atau hubungi admin." }, 503);
 
@@ -121,7 +122,9 @@ export async function POST(request: Request) {
 
   if (action === "approve_quote") {
     const { data, error } = await admin.rpc("customer_approve_booking_quote", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_approval_channel: "website" });
-    if (error || data !== true) return reply({ error: "Persetujuan gagal diproses. Pastikan penawaran masih berlaku." }, 400);
+    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
+    if (outcome === "rejected") return reply({ error: "Persetujuan gagal diproses. Pastikan penawaran masih berlaku." }, 400);
     return reply({ success: true });
   }
 
@@ -129,13 +132,17 @@ export async function POST(request: Request) {
     const method = typeof body.method === "string" ? body.method : "";
     if (!["cash", "bank_transfer", "e_wallet", "qris"].includes(method)) return reply({ error: "Metode pembayaran tidak valid." }, 400);
     const { data, error } = await admin.rpc("customer_select_booking_payment", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_method: method });
-    if (error || data !== true) return reply({ error: "Metode pembayaran belum bisa disimpan." }, 400);
+    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
+    if (outcome === "rejected") return reply({ error: "Metode pembayaran belum bisa disimpan." }, 400);
     return reply({ success: true });
   }
 
   if (action === "cancel_booking") {
     const { data, error } = await admin.rpc("customer_request_booking_cancellation", { p_phone: phone, p_code: code, p_booking_id: bookingId });
-    if (error || data !== true) return reply({ error: "Permintaan pembatalan gagal dikirim. Periksa status booking." }, 400);
+    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
+    if (outcome === "rejected") return reply({ error: "Permintaan pembatalan gagal dikirim. Periksa status booking." }, 400);
     return reply({ success: true });
   }
 
@@ -158,11 +165,13 @@ export async function POST(request: Request) {
   });
   if (!path) return reply({ error: "Upload bukti pembayaran belum bisa diproses. Coba lagi." }, 503);
   const { error: uploadError } = await admin.storage.from("rnc-payment-proofs").upload(path, proofBytes, { upsert: false, contentType: file.type });
-  if (uploadError) return reply({ error: "Upload bukti pembayaran gagal. Coba lagi atau hubungi admin." }, 400);
+  if (uploadError) return reply({ error: "Layanan upload sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
   const { data, error } = await admin.rpc("customer_attach_payment_proof", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_proof_path: path });
-  if (error || data !== true) {
+  const outcome = getCustomerBooleanRpcOutcome({ data, error });
+  if (outcome !== "success") {
     await admin.storage.from("rnc-payment-proofs").remove([path]);
-    return reply({ error: "Bukti belum berhasil ditautkan ke pembayaran. Hubungi admin." }, 400);
+    if (outcome === "unavailable") return reply({ error: "Layanan pembayaran sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
+    return reply({ error: "Bukti belum berhasil ditautkan ke pembayaran. Periksa status booking." }, 400);
   }
   return reply({ success: true });
 }
