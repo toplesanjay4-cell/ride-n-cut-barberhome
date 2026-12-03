@@ -5,6 +5,7 @@ import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/reques
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
+import { removeUnattachedPaymentProof } from "@/lib/payment-proof-cleanup.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
@@ -166,10 +167,28 @@ export async function POST(request: Request) {
   if (!path) return reply({ error: "Upload bukti pembayaran belum bisa diproses. Coba lagi." }, 503);
   const { error: uploadError } = await admin.storage.from("rnc-payment-proofs").upload(path, proofBytes, { upsert: false, contentType: file.type });
   if (uploadError) return reply({ error: "Layanan upload sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
-  const { data, error } = await admin.rpc("customer_attach_payment_proof", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_proof_path: path });
-  const outcome = getCustomerBooleanRpcOutcome({ data, error });
+  let attachResult: { data: unknown; error: unknown };
+  try {
+    attachResult = await admin.rpc("customer_attach_payment_proof", {
+      p_phone: phone,
+      p_code: code,
+      p_booking_id: bookingId,
+      p_proof_path: path,
+    });
+  } catch {
+    const cleaned = await removeUnattachedPaymentProof(admin.storage, path);
+    if (!cleaned) {
+      return reply({ error: "Bukti sudah diunggah tetapi belum dapat ditautkan. Hubungi admin untuk pemeriksaan." }, 503);
+    }
+    return reply({ error: "Layanan pembayaran sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
+  }
+
+  const outcome = getCustomerBooleanRpcOutcome(attachResult);
   if (outcome !== "success") {
-    await admin.storage.from("rnc-payment-proofs").remove([path]);
+    const cleaned = await removeUnattachedPaymentProof(admin.storage, path);
+    if (!cleaned) {
+      return reply({ error: "Bukti sudah diunggah tetapi belum dapat ditautkan. Hubungi admin untuk pemeriksaan." }, 503);
+    }
     if (outcome === "unavailable") return reply({ error: "Layanan pembayaran sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
     return reply({ error: "Bukti belum berhasil ditautkan ke pembayaran. Periksa status booking." }, 400);
   }
