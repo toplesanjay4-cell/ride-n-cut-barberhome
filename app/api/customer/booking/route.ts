@@ -5,7 +5,7 @@ import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/reques
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
-import { removeUnattachedPaymentProof } from "@/lib/payment-proof-cleanup.mjs";
+import { removeUnattachedPaymentProof, uploadPaymentProofSafely } from "@/lib/payment-proof-cleanup.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
@@ -165,8 +165,13 @@ export async function POST(request: Request) {
     extension,
   });
   if (!path) return reply({ error: "Upload bukti pembayaran belum bisa diproses. Coba lagi." }, 503);
-  const { error: uploadError } = await admin.storage.from("rnc-payment-proofs").upload(path, proofBytes, { upsert: false, contentType: file.type });
-  if (uploadError) return reply({ error: "Layanan upload sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
+  const upload = await uploadPaymentProofSafely(admin.storage, path, proofBytes, file.type);
+  if (!upload.uploaded) {
+    if (!upload.cleanupConfirmed) {
+      return reply({ error: "Status upload bukti belum dapat dipastikan. Hubungi admin untuk pemeriksaan." }, 503);
+    }
+    return reply({ error: "Layanan upload sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
+  }
   let attachResult: { data: unknown; error: unknown };
   try {
     attachResult = await admin.rpc("customer_attach_payment_proof", {
