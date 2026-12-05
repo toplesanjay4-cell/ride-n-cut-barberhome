@@ -46,7 +46,7 @@ test("does not claim cleanup when Storage returns a different object", async () 
 test("reports a failed cleanup when Storage returns an error", async () => {
   const storage = {
     from() {
-      return { async remove() { return { data: null, error: { message: "storage unavailable" } }; };
+      return { async remove() { return { data: null, error: { message: "storage unavailable" } }; } };
     },
   };
 
