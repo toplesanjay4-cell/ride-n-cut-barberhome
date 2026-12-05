@@ -5,7 +5,7 @@ import { removeUnattachedPaymentProof, uploadPaymentProofSafely } from "../lib/p
 const path = "booking-id/12345/081234567890/1796083200000-file-id.pdf";
 const bytes = new Uint8Array([37, 80, 68, 70]);
 
-test("removes an uploaded object when the storage cleanup succeeds", async () => {
+test("removes an uploaded object when Storage confirms the exact path", async () => {
   const calls = [];
   const storage = {
     from(bucket) {
@@ -23,17 +23,37 @@ test("removes an uploaded object when the storage cleanup succeeds", async () =>
   assert.deepEqual(calls, [[path]]);
 });
 
-test("reports a failed cleanup when storage returns an error", async () => {
+test("does not claim cleanup when Storage returns an empty deletion list", async () => {
   const storage = {
     from() {
-      return { async remove() { return { error: { message: "storage unavailable" } }; } };
+      return { async remove() { return { data: [], error: null }; } };
     },
   };
 
   assert.equal(await removeUnattachedPaymentProof(storage, path), false);
 });
 
-test("contains thrown storage failures without leaking their details", async () => {
+test("does not claim cleanup when Storage returns a different object", async () => {
+  const storage = {
+    from() {
+      return { async remove() { return { data: [{ name: "another-object.pdf" }], error: null }; } };
+    },
+  };
+
+  assert.equal(await removeUnattachedPaymentProof(storage, path), false);
+});
+
+test("reports a failed cleanup when Storage returns an error", async () => {
+  const storage = {
+    from() {
+      return { async remove() { return { data: null, error: { message: "storage unavailable" } }; };
+    },
+  };
+
+  assert.equal(await removeUnattachedPaymentProof(storage, path), false);
+});
+
+test("contains thrown Storage failures without leaking their details", async () => {
   const storage = {
     from() {
       return { async remove() { throw new Error("private storage failure"); } };
@@ -43,7 +63,7 @@ test("contains thrown storage failures without leaking their details", async () 
   assert.equal(await removeUnattachedPaymentProof(storage, path), false);
 });
 
-test("rejects missing storage clients and empty paths without calling storage", async () => {
+test("rejects missing Storage clients and empty paths without calling Storage", async () => {
   assert.equal(await removeUnattachedPaymentProof(null, path), false);
   assert.equal(await removeUnattachedPaymentProof({ from() { throw new Error("must not run"); } }, ""), false);
 });
@@ -92,7 +112,7 @@ test("cleans up after an ambiguous thrown upload and reports uncertain cleanup",
     from() {
       return {
         async upload() { throw new Error("connection lost after request"); },
-        async remove() { throw new Error("cleanup unavailable"); },
+        async remove() { return { data: [], error: null }; },
       };
     },
   };
