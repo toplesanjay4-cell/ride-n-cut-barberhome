@@ -63,6 +63,26 @@ test("contains thrown Storage failures without leaking their details", async () 
   assert.equal(await removeUnattachedPaymentProof(storage, path), false);
 });
 
+test("rejects malformed deletion results and Storage client construction failures", async () => {
+  const malformedResults = [
+    { data: { name: path }, error: null },
+    { data: [null], error: null },
+    { data: [{}], error: null },
+    { data: [{ name: path }], error: "unexpected error shape" },
+  ];
+
+  for (const result of malformedResults) {
+    const storage = {
+      from() {
+        return { async remove() { return result; } };
+      },
+    };
+    assert.equal(await removeUnattachedPaymentProof(storage, path), false);
+  }
+
+  assert.equal(await removeUnattachedPaymentProof({ from() { throw new Error("client unavailable"); } }, path), false);
+});
+
 test("rejects missing Storage clients and empty paths without calling Storage", async () => {
   assert.equal(await removeUnattachedPaymentProof(null, path), false);
   assert.equal(await removeUnattachedPaymentProof({ from() { throw new Error("must not run"); } }, ""), false);
