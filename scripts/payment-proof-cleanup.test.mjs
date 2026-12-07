@@ -142,3 +142,11 @@ test("cleans up after an ambiguous thrown upload and reports uncertain cleanup",
     cleanupConfirmed: false,
   });
 });
+
+
+test("only a definitive database rejection permits proof cleanup", async () => {
+  const { isDefinitivePaymentProofAttachRejection } = await import("../lib/payment-proof-cleanup.mjs");
+  assert.equal(isDefinitivePaymentProofAttachRejection("rejected"), true);
+  assert.equal(isDefinitivePaymentProofAttachRejection("unavailable"), false);
+  assert.equal(isDefinitivePaymentProofAttachRejection("success"), false);
+});
