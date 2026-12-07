@@ -5,7 +5,7 @@ import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/reques
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
-import { removeUnattachedPaymentProof, uploadPaymentProofSafely } from "@/lib/payment-proof-cleanup.mjs";
+import { isDefinitivePaymentProofAttachRejection, removeUnattachedPaymentProof, uploadPaymentProofSafely } from "@/lib/payment-proof-cleanup.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
 import { consumeCustomerRateLimit, getCustomerRateLimitPolicy } from "@/lib/customer-rate-limit.mjs";
 import { isValidBookingId, isValidCustomerIdentity, normalizeCustomerPhone } from "@/lib/customer-identity.mjs";
@@ -181,20 +181,23 @@ export async function POST(request: Request) {
       p_proof_path: path,
     });
   } catch {
-    const cleaned = await removeUnattachedPaymentProof(admin.storage, path);
-    if (!cleaned) {
-      return reply({ error: "Bukti sudah diunggah tetapi belum dapat ditautkan. Hubungi admin untuk pemeriksaan." }, 503);
-    }
-    return reply({ error: "Layanan pembayaran sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
+    // The RPC may have committed before its response was lost. Keep the proof
+    // object so a successful database attachment is never left pointing at a
+    // file deleted by this request's cleanup path.
+    return reply({ error: "Status penautan bukti belum dapat dipastikan. Hubungi admin untuk pemeriksaan." }, 503);
   }
 
   const outcome = getCustomerBooleanRpcOutcome(attachResult);
-  if (outcome !== "success") {
+  if (outcome === "unavailable") {
+    // A transport/database error is ambiguous: do not delete an object that
+    // may already be referenced by a committed payment row.
+    return reply({ error: "Status penautan bukti belum dapat dipastikan. Hubungi admin untuk pemeriksaan." }, 503);
+  }
+  if (isDefinitivePaymentProofAttachRejection(outcome)) {
     const cleaned = await removeUnattachedPaymentProof(admin.storage, path);
     if (!cleaned) {
-      return reply({ error: "Bukti sudah diunggah tetapi belum dapat ditautkan. Hubungi admin untuk pemeriksaan." }, 503);
+      return reply({ error: "Bukti belum dapat dipastikan aman. Hubungi admin untuk pemeriksaan." }, 503);
     }
-    if (outcome === "unavailable") return reply({ error: "Layanan pembayaran sementara tidak tersedia. Coba lagi beberapa saat." }, 503);
     return reply({ error: "Bukti belum berhasil ditautkan ke pembayaran. Periksa status booking." }, 400);
   }
   return reply({ success: true });
