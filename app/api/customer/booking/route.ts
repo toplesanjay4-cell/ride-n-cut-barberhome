@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/request-json.mjs";
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
 import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
+import { callCustomerDetailRpcSafely } from "@/lib/customer-detail-rpc.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
 import { isDefinitivePaymentProofAttachRejection, removeUnattachedPaymentProof, uploadPaymentProofSafely } from "@/lib/payment-proof-cleanup.mjs";
 import { getTrustedClientIp } from "@/lib/client-ip.mjs";
@@ -95,9 +96,9 @@ export async function POST(request: Request) {
 
     const details = await Promise.all(bookings.map(async (booking) => {
       const [quoteResult, paymentResult, cancellationResult] = await Promise.all([
-        admin.rpc("customer_booking_quote", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
-        admin.rpc("customer_booking_payment", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
-        admin.rpc("customer_booking_cancellation_status", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
+        callCustomerDetailRpcSafely(admin, "customer_booking_quote", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
+        callCustomerDetailRpcSafely(admin, "customer_booking_payment", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
+        callCustomerDetailRpcSafely(admin, "customer_booking_cancellation_status", { p_phone: phone, p_code: code, p_booking_id: booking.id }),
       ]);
       const quote = parseCustomerBookingQuote(quoteResult.data);
       const payment = parseCustomerBookingPayment(paymentResult.data);
