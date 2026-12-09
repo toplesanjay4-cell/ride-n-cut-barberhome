@@ -33,13 +33,28 @@ test("converts rejected network promises into a safe detail failure", async () =
   assert.deepEqual(result, { data: null, error: true });
 });
 
+test("rejects malformed RPC envelopes instead of treating missing errors as success", async () => {
+  const malformed = [
+    null,
+    [],
+    { data: [{ status: "unexpected" }] },
+    { error: null },
+  ];
+  for (const response of malformed) {
+    assert.deepEqual(
+      await callCustomerDetailRpcSafely({ async rpc() { return response; } }, "rpc", {}),
+      { data: null, error: true },
+    );
+  }
+});
+
 test("handles missing clients and malformed RPC responses", async () => {
   assert.deepEqual(await callCustomerDetailRpcSafely(null, "rpc", {}), {
     data: null,
     error: true,
   });
   assert.deepEqual(await callCustomerDetailRpcSafely(
-    { async rpc() { return null; } },
+    { async rpc() { return undefined; } },
     "rpc",
     {},
   ), { data: null, error: true });
