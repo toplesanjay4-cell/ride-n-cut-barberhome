@@ -39,6 +39,10 @@ test("rejects malformed RPC envelopes instead of treating missing errors as succ
     [],
     { data: [{ status: "unexpected" }] },
     { error: null },
+    { data: undefined, error: null },
+    { data: null, error: undefined },
+    { data: null, error: "not-an-error-object" },
+    { data: null, error: [] },
   ];
   for (const response of malformed) {
     assert.deepEqual(
