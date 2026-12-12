@@ -89,7 +89,13 @@ export async function POST(request: Request) {
   if (!limit.ok) return reply({ error: "Terlalu banyak percobaan. Coba lagi nanti." }, 429, { "Retry-After": String(Math.max(1, limit.retryAfter)) });
 
   if (action === "lookup") {
-    const { data, error } = await admin.rpc("customer_booking_history", { p_phone: phone, p_code: code });
+    let historyResult: { data: unknown; error: unknown };
+    try {
+      historyResult = await admin.rpc("customer_booking_history", { p_phone: phone, p_code: code });
+    } catch {
+      return reply({ error: "Riwayat belum bisa dimuat. Coba lagi beberapa saat." }, 503);
+    }
+    const { data, error } = historyResult;
     if (error) return reply({ error: "Riwayat belum bisa dimuat. Coba lagi beberapa saat." }, 503);
     const bookings = parseCustomerBookingHistory(data);
     if (!bookings) return reply({ error: "Riwayat belum bisa dimuat. Coba lagi atau hubungi admin." }, 503);
