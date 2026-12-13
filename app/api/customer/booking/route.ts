@@ -3,7 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { createHmac, randomUUID } from "node:crypto";
 import { readJsonObjectRequest, readRequestBytesWithinLimit } from "@/lib/request-json.mjs";
 import { isAllowedPaymentProof } from "@/lib/payment-proof.mjs";
-import { getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
+import { callCustomerBooleanRpcSafely, getCustomerBooleanRpcOutcome } from "@/lib/customer-rpc-result.mjs";
 import { callCustomerDetailRpcSafely } from "@/lib/customer-detail-rpc.mjs";
 import { buildPaymentProofObjectPath } from "@/lib/payment-proof-path.mjs";
 import { isDefinitivePaymentProofAttachRejection, removeUnattachedPaymentProof, uploadPaymentProofSafely } from "@/lib/payment-proof-cleanup.mjs";
@@ -129,8 +129,9 @@ export async function POST(request: Request) {
   }
 
   if (action === "approve_quote") {
-    const { data, error } = await admin.rpc("customer_approve_booking_quote", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_approval_channel: "website" });
-    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    const outcome = await callCustomerBooleanRpcSafely(admin, "customer_approve_booking_quote", {
+      p_phone: phone, p_code: code, p_booking_id: bookingId, p_approval_channel: "website",
+    });
     if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
     if (outcome === "rejected") return reply({ error: "Persetujuan gagal diproses. Pastikan penawaran masih berlaku." }, 400);
     return reply({ success: true });
@@ -139,16 +140,18 @@ export async function POST(request: Request) {
   if (action === "select_payment") {
     const method = typeof body.method === "string" ? body.method : "";
     if (!["cash", "bank_transfer", "e_wallet", "qris"].includes(method)) return reply({ error: "Metode pembayaran tidak valid." }, 400);
-    const { data, error } = await admin.rpc("customer_select_booking_payment", { p_phone: phone, p_code: code, p_booking_id: bookingId, p_method: method });
-    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    const outcome = await callCustomerBooleanRpcSafely(admin, "customer_select_booking_payment", {
+      p_phone: phone, p_code: code, p_booking_id: bookingId, p_method: method,
+    });
     if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
     if (outcome === "rejected") return reply({ error: "Metode pembayaran belum bisa disimpan." }, 400);
     return reply({ success: true });
   }
 
   if (action === "cancel_booking") {
-    const { data, error } = await admin.rpc("customer_request_booking_cancellation", { p_phone: phone, p_code: code, p_booking_id: bookingId });
-    const outcome = getCustomerBooleanRpcOutcome({ data, error });
+    const outcome = await callCustomerBooleanRpcSafely(admin, "customer_request_booking_cancellation", {
+      p_phone: phone, p_code: code, p_booking_id: bookingId,
+    });
     if (outcome === "unavailable") return reply({ error: "Layanan pelanggan sementara tidak tersedia. Coba lagi." }, 503);
     if (outcome === "rejected") return reply({ error: "Permintaan pembatalan gagal dikirim. Periksa status booking." }, 400);
     return reply({ success: true });
