@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getCustomerBooleanRpcOutcome } from "../lib/customer-rpc-result.mjs";
+import {
+  callCustomerBooleanRpcSafely,
+  getCustomerBooleanRpcOutcome,
+} from "../lib/customer-rpc-result.mjs";
 
 test("classifies a successful true RPC result", () => {
   assert.equal(getCustomerBooleanRpcOutcome({ data: true, error: null }), "success");
@@ -33,4 +36,25 @@ test("classifies missing or malformed RPC results as service unavailable", () =>
   for (const result of malformed) {
     assert.equal(getCustomerBooleanRpcOutcome(result), "unavailable");
   }
+});
+
+test("safely classifies successful and rejected RPC calls", async () => {
+  const client = {
+    rpc: async (_name, _args) => ({ data: true, error: null }),
+  };
+  assert.equal(await callCustomerBooleanRpcSafely(client, "approve", {}), "success");
+  client.rpc = async () => ({ data: false, error: null });
+  assert.equal(await callCustomerBooleanRpcSafely(client, "approve", {}), "rejected");
+});
+
+test("treats rejected promises and synchronous RPC throws as unavailable", async () => {
+  const client = { rpc: () => Promise.reject(new Error("network failure")) };
+  assert.equal(await callCustomerBooleanRpcSafely(client, "approve", {}), "unavailable");
+  client.rpc = () => { throw new Error("synchronous failure"); };
+  assert.equal(await callCustomerBooleanRpcSafely(client, "approve", {}), "unavailable");
+});
+
+test("treats a missing RPC client or method as unavailable", async () => {
+  assert.equal(await callCustomerBooleanRpcSafely(null, "approve", {}), "unavailable");
+  assert.equal(await callCustomerBooleanRpcSafely({}, "approve", {}), "unavailable");
 });
