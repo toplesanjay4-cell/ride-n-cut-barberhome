@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  callCustomerBookingHistoryRpcSafely,
   parseCustomerBookingDetail,
   parseCustomerBookingHistory,
   parseCustomerBookingPayment,
@@ -213,5 +214,34 @@ test("rejects malformed payment rows and duplicate payment results", () => {
 
   for (const result of invalidResults) {
     assert.deepEqual(parseCustomerBookingPayment(result), { valid: false, row: null });
+  }
+});
+
+
+test("safely returns a valid customer history RPC envelope", async () => {
+  const expected = [{ id: bookingId, customer_name: "Pelanggan", start_at: timestamp, status: "pending" }];
+  const client = { rpc: async () => ({ data: expected, error: null }) };
+  assert.deepEqual(await callCustomerBookingHistoryRpcSafely(client, "customer_booking_history", {}), {
+    data: expected,
+    error: null,
+  });
+});
+
+test("treats thrown, rejected, missing, and malformed history RPC calls as unavailable", async () => {
+  const clients = [
+    null,
+    {},
+    { rpc: true },
+    { rpc: () => { throw new Error("private database detail"); } },
+    { rpc: async () => { throw new Error("private network detail"); } },
+    { rpc: async () => null },
+    { rpc: async () => ({ data: [] }) },
+    { rpc: async () => ({ data: [], error: undefined }) },
+    { rpc: async () => ({ data: [], error: "invalid error" }) },
+    { rpc: async () => [] },
+  ];
+
+  for (const client of clients) {
+    assert.equal(await callCustomerBookingHistoryRpcSafely(client, "customer_booking_history", {}), null);
   }
 });
