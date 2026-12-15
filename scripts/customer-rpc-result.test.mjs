@@ -31,6 +31,12 @@ test("classifies missing or malformed RPC results as service unavailable", () =>
     { error: null },
     { data: null, error: null },
     { data: "true", error: null },
+    { data: true },
+    { data: false },
+    { data: true, error: undefined },
+    { data: false, error: undefined },
+    { data: true, error: false },
+    { data: false, error: [] },
   ];
 
   for (const result of malformed) {
