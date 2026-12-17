@@ -69,6 +69,7 @@ test("rejects malformed deletion results and Storage client construction failure
     { data: [null], error: null },
     { data: [{}], error: null },
     { data: [{ name: path }], error: "unexpected error shape" },
+    { data: [{ name: path }] },
   ];
 
   for (const result of malformedResults) {
@@ -149,4 +150,23 @@ test("only a definitive database rejection permits proof cleanup", async () => {
   assert.equal(isDefinitivePaymentProofAttachRejection("rejected"), true);
   assert.equal(isDefinitivePaymentProofAttachRejection("unavailable"), false);
   assert.equal(isDefinitivePaymentProofAttachRejection("success"), false);
+});
+
+
+test("does not accept an upload response that omits the explicit null error field", async () => {
+  const removed = [];
+  const storage = {
+    from() {
+      return {
+        async upload() { return { data: { path } }; },
+        async remove(paths) { removed.push(paths); return { data: [{ name: path }], error: null }; },
+      };
+    },
+  };
+
+  assert.deepEqual(await uploadPaymentProofSafely(storage, path, bytes, "application/pdf"), {
+    uploaded: false,
+    cleanupConfirmed: true,
+  });
+  assert.deepEqual(removed, [[path]]);
 });
