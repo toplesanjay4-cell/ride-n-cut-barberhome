@@ -170,3 +170,33 @@ test("does not accept an upload response that omits the explicit null error fiel
   });
   assert.deepEqual(removed, [[path]]);
 });
+
+test("rejects malformed upload success envelopes and attempts exact-path cleanup", async () => {
+  const malformedResults = [
+    { data: [{ path }], error: null },
+    { data: { path: "another-object.pdf" }, error: null },
+    { data: {}, error: null },
+    { data: { path }, error: "unexpected error shape" },
+  ];
+
+  for (const result of malformedResults) {
+    const removed = [];
+    const storage = {
+      from() {
+        return {
+          async upload() { return result; },
+          async remove(paths) {
+            removed.push(paths);
+            return { data: [{ name: path }], error: null };
+          },
+        };
+      },
+    };
+
+    assert.deepEqual(await uploadPaymentProofSafely(storage, path, bytes, "application/pdf"), {
+      uploaded: false,
+      cleanupConfirmed: true,
+    });
+    assert.deepEqual(removed, [[path]]);
+  }
+});
