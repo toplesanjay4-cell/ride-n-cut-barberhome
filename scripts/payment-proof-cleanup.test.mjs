@@ -200,3 +200,30 @@ test("rejects malformed upload success envelopes and attempts exact-path cleanup
     assert.deepEqual(removed, [[path]]);
   }
 });
+
+test("rejects invalid upload inputs before contacting Storage", async () => {
+  let storageCalls = 0;
+  const storage = {
+    from() {
+      storageCalls += 1;
+      throw new Error("Storage must not be called for invalid input");
+    },
+  };
+
+  const invalidInputs = [
+    ["", bytes, "application/pdf"],
+    [path, new Uint8Array(), "application/pdf"],
+    [path, bytes, ""],
+    [path, null, "application/pdf"],
+  ];
+
+  for (const [invalidPath, invalidBytes, contentType] of invalidInputs) {
+    assert.deepEqual(
+      await uploadPaymentProofSafely(storage, invalidPath, invalidBytes, contentType),
+      { uploaded: false, cleanupConfirmed: true },
+    );
+  }
+
+  assert.equal(storageCalls, 0);
+});
+
