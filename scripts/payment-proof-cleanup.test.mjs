@@ -212,8 +212,11 @@ test("rejects invalid upload inputs before contacting Storage", async () => {
 
   const invalidInputs = [
     ["", bytes, "application/pdf"],
+    [null, bytes, "application/pdf"],
     [path, new Uint8Array(), "application/pdf"],
+    [path, new ArrayBuffer(4), "application/pdf"],
     [path, bytes, ""],
+    [path, bytes, null],
     [path, null, "application/pdf"],
   ];
 
