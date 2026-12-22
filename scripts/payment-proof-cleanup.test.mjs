@@ -230,3 +230,19 @@ test("rejects invalid upload inputs before contacting Storage", async () => {
   assert.equal(storageCalls, 0);
 });
 
+
+test("reports uncertain upload and cleanup when the Storage client cannot be constructed", async () => {
+  let storageClientAttempts = 0;
+  const storage = {
+    from() {
+      storageClientAttempts += 1;
+      throw new Error("Storage client unavailable");
+    },
+  };
+
+  assert.deepEqual(
+    await uploadPaymentProofSafely(storage, path, bytes, "application/pdf"),
+    { uploaded: false, cleanupConfirmed: false },
+  );
+  assert.equal(storageClientAttempts, 2);
+});
