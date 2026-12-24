@@ -246,3 +246,29 @@ test("reports uncertain upload and cleanup when the Storage client cannot be con
   );
   assert.equal(storageClientAttempts, 2);
 });
+
+test("rejects Storage response data inherited from the prototype", async () => {
+  const inheritedDeletionData = Object.create({ data: [{ name: path }] });
+  inheritedDeletionData.error = null;
+  const deletionStorage = {
+    from() {
+      return { async remove() { return inheritedDeletionData; } };
+    },
+  };
+  assert.equal(await removeUnattachedPaymentProof(deletionStorage, path), false);
+
+  const inheritedUploadData = Object.create({ data: { path } });
+  inheritedUploadData.error = null;
+  const uploadStorage = {
+    from() {
+      return {
+        async upload() { return inheritedUploadData; },
+        async remove() { return { data: [{ name: path }], error: null }; },
+      };
+    },
+  };
+  assert.deepEqual(
+    await uploadPaymentProofSafely(uploadStorage, path, bytes, "application/pdf"),
+    { uploaded: false, cleanupConfirmed: true },
+  );
+});
