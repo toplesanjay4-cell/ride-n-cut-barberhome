@@ -272,3 +272,30 @@ test("rejects Storage response data inherited from the prototype", async () => {
     { uploaded: false, cleanupConfirmed: true },
   );
 });
+
+
+test("rejects Storage response error fields inherited from the prototype", async () => {
+  const inheritedDeletionError = Object.create({ error: null });
+  inheritedDeletionError.data = [{ name: path }];
+  const deletionStorage = {
+    from() {
+      return { async remove() { return inheritedDeletionError; } };
+    },
+  };
+  assert.equal(await removeUnattachedPaymentProof(deletionStorage, path), false);
+
+  const inheritedUploadError = Object.create({ error: null });
+  inheritedUploadError.data = { path };
+  const uploadStorage = {
+    from() {
+      return {
+        async upload() { return inheritedUploadError; },
+        async remove() { return { data: [{ name: path }], error: null }; },
+      };
+    },
+  };
+  assert.deepEqual(
+    await uploadPaymentProofSafely(uploadStorage, path, bytes, "application/pdf"),
+    { uploaded: false, cleanupConfirmed: true },
+  );
+});
