@@ -326,3 +326,30 @@ test("rejects inherited object path and deletion name fields", async () => {
     { uploaded: false, cleanupConfirmed: true },
   );
 });
+
+test("reports uncertain cleanup when removal throws after an unsuccessful upload", async () => {
+  let uploadAttempts = 0;
+  let removalAttempts = 0;
+  const storage = {
+    from() {
+      return {
+        async upload() {
+          uploadAttempts += 1;
+          return { data: null, error: { message: "upload failed" } };
+        },
+        async remove(paths) {
+          removalAttempts += 1;
+          assert.deepEqual(paths, [path]);
+          throw new Error("cleanup transport failed");
+        },
+      };
+    },
+  };
+
+  assert.deepEqual(
+    await uploadPaymentProofSafely(storage, path, bytes, "application/pdf"),
+    { uploaded: false, cleanupConfirmed: false },
+  );
+  assert.equal(uploadAttempts, 1);
+  assert.equal(removalAttempts, 1);
+});
