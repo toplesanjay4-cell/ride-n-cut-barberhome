@@ -44,6 +44,15 @@ test("classifies missing or malformed RPC results as service unavailable", () =>
   }
 });
 
+test("rejects RPC data and error fields inherited from a prototype", () => {
+  const inheritedData = Object.create({ data: true, error: null });
+  const inheritedError = Object.create({ error: null });
+  inheritedError.data = false;
+
+  assert.equal(getCustomerBooleanRpcOutcome(inheritedData), "unavailable");
+  assert.equal(getCustomerBooleanRpcOutcome(inheritedError), "unavailable");
+});
+
 test("safely classifies successful and rejected RPC calls", async () => {
   const client = {
     rpc: async (_name, _args) => ({ data: true, error: null }),
