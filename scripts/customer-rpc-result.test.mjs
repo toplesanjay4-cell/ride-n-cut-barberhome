@@ -53,6 +53,31 @@ test("rejects RPC data and error fields inherited from a prototype", () => {
   assert.equal(getCustomerBooleanRpcOutcome(inheritedError), "unavailable");
 });
 
+test("rejects accessor-based RPC fields without invoking their getters", () => {
+  let getterCalls = 0;
+  const throwingData = { error: null };
+  Object.defineProperty(throwingData, "data", {
+    get() {
+      getterCalls += 1;
+      throw new Error("unexpected data getter");
+    },
+  });
+
+  const throwingError = { data: true };
+  Object.defineProperty(throwingError, "error", {
+    get() {
+      getterCalls += 1;
+      throw new Error("unexpected error getter");
+    },
+  });
+
+  assert.doesNotThrow(() => {
+    assert.equal(getCustomerBooleanRpcOutcome(throwingData), "unavailable");
+    assert.equal(getCustomerBooleanRpcOutcome(throwingError), "unavailable");
+  });
+  assert.equal(getterCalls, 0);
+});
+
 test("safely classifies successful and rejected RPC calls", async () => {
   const client = {
     rpc: async (_name, _args) => ({ data: true, error: null }),
