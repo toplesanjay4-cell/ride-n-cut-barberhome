@@ -98,3 +98,22 @@ test("treats a missing RPC client or method as unavailable", async () => {
   assert.equal(await callCustomerBooleanRpcSafely(null, "approve", {}), "unavailable");
   assert.equal(await callCustomerBooleanRpcSafely({}, "approve", {}), "unavailable");
 });
+
+test("treats proxy descriptor trap failures as unavailable", () => {
+  const throwingDescriptor = new Proxy({ data: true, error: null }, {
+    getOwnPropertyDescriptor() {
+      throw new Error("unexpected proxy descriptor trap");
+    },
+  });
+  const throwingDataDescriptor = new Proxy({ error: null }, {
+    getOwnPropertyDescriptor(target, property) {
+      if (property === "data") throw new Error("unexpected data descriptor trap");
+      return Reflect.getOwnPropertyDescriptor(target, property);
+    },
+  });
+
+  assert.doesNotThrow(() => {
+    assert.equal(getCustomerBooleanRpcOutcome(throwingDescriptor), "unavailable");
+    assert.equal(getCustomerBooleanRpcOutcome(throwingDataDescriptor), "unavailable");
+  });
+});
